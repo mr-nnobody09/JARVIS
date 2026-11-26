@@ -138,8 +138,9 @@ does not start Python.
 ~~~powershell
 python -m pip install sherpa-onnx
 sherpa-onnx-cli text2token --tokens models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/tokens.txt --tokens-type bpe --bpe-model models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/bpe.model examples/hey_jarvis_keywords_raw.txt models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/keywords.txt
-cmake -S . -B build -DJARVIS_VOICE_ENABLE_SHERPA_KWS=ON -DSHERPA_ONNX_ROOT="C:/path/to/sherpa-onnx"
-cmake --build build --config Release
+cmake -S . -B build -DJARVIS_VOICE_ENABLE_SHERPA_KWS=ON -DJARVIS_VOICE_BUILD_WAKE_PROBE=ON -DSHERPA_ONNX_ROOT="C:/path/to/sherpa-onnx"
+cmake --build build --config Release --target jarvis_wake_probe
+./build/Release/jarvis_wake_probe.exe models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01 models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/keywords.txt
 ~~~
 
 Construct `SherpaKeywordDetector` with the extracted model directory,
@@ -147,7 +148,9 @@ generated keyword file, and its matching wake phrase, then pass it to
 `VoiceInputManager`. The manager
 applies `wake_threshold` and `sample_rate`; this KWS model requires 16 kHz
 input and runs on CPU. Keep the sherpa shared runtime DLLs beside the final
-Jarvis executable or on `PATH`.
+Jarvis executable or on `PATH`. The optional `jarvis_wake_probe` listens for
+up to 30 seconds and reports whether the phrase was detected; it does not
+write captured audio to disk.
 
 ## Configuration reference
 
