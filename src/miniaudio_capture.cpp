@@ -1,3 +1,6 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #define MA_NO_DECODING
 #define MA_NO_ENCODING
 #define MA_NO_GENERATION
@@ -116,14 +119,16 @@ void MiniaudioAudioCapture::start(unsigned sample_rate, const std::string& devic
 bool MiniaudioAudioCapture::read(AudioFrame& frame, unsigned timeout_ms) {
     auto& state = *impl_;
     if (!state.running.load(std::memory_order_acquire) || !state.buffer) return false;
-    const auto target = std::max(1U, state.sample_rate / 50U);
+    const auto target = state.sample_rate / 50U;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
     while (state.buffer->available() < target) {
         if (!state.running.load(std::memory_order_acquire)) return false;
         if (std::chrono::steady_clock::now() >= deadline) return false;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    const auto count = std::min(static_cast<std::size_t>(target), state.buffer->available());
+    const auto available = state.buffer->available();
+    const auto target_size = static_cast<std::size_t>(target);
+    const auto count = available < target_size ? available : target_size;
     frame.samples.resize(count);
     const auto read_count = state.buffer->read(frame.samples.data(), count);
     frame.samples.resize(read_count);
