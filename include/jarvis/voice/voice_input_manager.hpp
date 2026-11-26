@@ -20,7 +20,10 @@ public:
 class IWakeWordDetector {
 public:
  virtual ~IWakeWordDetector()=default;
- virtual bool detect(const float* samples,std::size_t count,float threshold)=0;
+ virtual void set_wake_phrase(const std::string& phrase) { (void)phrase; }
+ virtual void set_threshold(float threshold) { (void)threshold; }
+ virtual void set_sample_rate(unsigned sample_rate) { (void)sample_rate; }
+ virtual bool detect(const float* samples,std::size_t count)=0;
  virtual void reset() noexcept=0;
 };
 class IVoiceActivityDetector {

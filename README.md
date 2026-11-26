@@ -16,7 +16,7 @@ ship wake-word, VAD, or Whisper model adapters.
 | Wake-frame pre-roll and silence-based end of speech | Implemented in coordinator |
 | Event Bus integration | Adapter interface only; no Jarvis Event Bus exists in this repo yet |
 | Microphone capture | Implemented with vendored miniaudio; device testing is hardware-dependent |
-| Wake-word inference | Interface only |
+| Wake-word inference | Native sherpa-onnx adapter available behind an optional SDK/model build; not enabled by default |
 | VAD inference | Interface only |
 | Whisper transcription and language detection | Interface only |
 | Hardware/model integration tests | Not available yet |
@@ -101,8 +101,9 @@ to state events.
   against the target Windows toolchain. [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
 - **Wake word:** sherpa-onnx has a native C++ open-vocabulary keyword spotting
   path, which avoids a Python process and lets “Hey Jarvis” be configured as a
-  phrase. Its KWS model and decoding behavior must be tested with the chosen
-  English/Hinglish pronunciation and microphone. [KWS guide](https://k2-fsa.github.io/sherpa/onnx/kws/index.html)
+  phrase. A native adapter is available behind the optional build flag below.
+  Its KWS model and decoding behavior still need testing with the chosen
+  pronunciation and microphone. [KWS guide](https://k2-fsa.github.io/sherpa/onnx/kws/index.html)
 - **Alternative wake model:** openWakeWord offers a “Hey Jarvis” model but its
   runtime is Python-oriented. The model page currently lists personal/non-
   commercial terms, so check the exact model license before redistribution or
@@ -119,6 +120,35 @@ Do not download models at runtime by default. Model acquisition should be an
 explicit setup step with a documented source, checksum, and license. Model
 weights have separate terms from inference libraries.
 
+### Enable the native wake-word adapter (optional)
+
+For Windows x64 with Visual Studio 2022, download the sherpa-onnx 2.0.3
+shared-MD Release package and extract it locally. Then download the English
+GigaSpeech KWS model archive to the local models folder. The sherpa-onnx code
+is Apache-2.0; the KWS weights are a separate artifact, and their specific
+redistribution/commercial terms are not clearly stated upstream. Keep the
+weights local unless you verify those terms. [Windows binaries](https://k2-fsa.github.io/sherpa/onnx/install/windows/generated/download/windows_x64.html),
+[English KWS model](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html),
+[model license discussion](https://github.com/k2-fsa/sherpa-onnx/issues/4235)
+
+Generate the tokenized phrase file once during setup. This setup command uses
+the sherpa-onnx CLI; the running Jarvis adapter itself remains native C++ and
+does not start Python.
+
+~~~powershell
+python -m pip install sherpa-onnx
+sherpa-onnx-cli text2token --tokens models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/tokens.txt --tokens-type bpe --bpe-model models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/bpe.model examples/hey_jarvis_keywords_raw.txt models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/keywords.txt
+cmake -S . -B build -DJARVIS_VOICE_ENABLE_SHERPA_KWS=ON -DSHERPA_ONNX_ROOT="C:/path/to/sherpa-onnx"
+cmake --build build --config Release
+~~~
+
+Construct `SherpaKeywordDetector` with the extracted model directory,
+generated keyword file, and its matching wake phrase, then pass it to
+`VoiceInputManager`. The manager
+applies `wake_threshold` and `sample_rate`; this KWS model requires 16 kHz
+input and runs on CPU. Keep the sherpa shared runtime DLLs beside the final
+Jarvis executable or on `PATH`.
+
 ## Configuration reference
 
 `VoiceConfig` supplies defaults and validates ranges. The host application
@@ -129,7 +159,7 @@ not invent a config-file parser.
 | --- | --- | --- |
 | `enabled` | `false` | Voice subsystem opt-in |
 | `wake_phrase` | `Hey Jarvis` | Wake keyword passed to detector adapter |
-| `wake_threshold` | `0.5` | Wake decision threshold |
+| `wake_threshold` | `0.25` | Wake decision threshold |
 | `microphone_id` | empty | Adapter-selected default device |
 | `sample_rate` | `16000` | Accepted rates: 16000, 32000, 48000 Hz |
 | `language` | `auto` | Requested language or automatic detection |

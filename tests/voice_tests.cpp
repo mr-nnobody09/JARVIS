@@ -23,8 +23,11 @@ public:
  std::deque<AudioFrame> frames;std::atomic<bool>* running=nullptr;bool fail_start=false;
 };
 class Wake final:public IWakeWordDetector {
-public:bool detect(const float*,std::size_t,float)override{return calls++==0;}void reset()noexcept override{}
- int calls=0;
+public:void set_wake_phrase(const std::string& value)override{phrase=value;}
+ void set_threshold(float value)override{threshold=value;}
+ void set_sample_rate(unsigned value)override{sample_rate=value;}
+ bool detect(const float*,std::size_t)override{return calls++==0;}void reset()noexcept override{}
+ int calls=0;std::string phrase;float threshold=-1;unsigned sample_rate=0;
 };
 class Vad final:public IVoiceActivityDetector {
 public:bool is_speech(const float*,std::size_t,float)override{return calls++==0;}int calls=0;
@@ -50,9 +53,11 @@ int main(){
  std::atomic<bool> stop{false};auto cap=std::make_unique<FakeCapture>();cap->running=&stop;
  cap->frames.push_back({{0.1F,0.2F}});cap->frames.push_back({{0.3F,0.4F}});cap->frames.push_back({{0.0F,0.0F}});
  auto stt=std::make_unique<Stt>();auto* stt_ptr=stt.get();auto events=std::make_shared<Events>();auto* event_ptr=events.get();
- config.enabled=true;config.silence_timeout_ms=200;VoiceInputManager manager(config,std::move(cap),std::make_unique<Wake>(),std::make_unique<Vad>(),std::move(stt),events);manager.run(stop);
+ config.enabled=true;config.silence_timeout_ms=200;auto wake=std::make_unique<Wake>();auto* wake_ptr=wake.get();
+ VoiceInputManager manager(config,std::move(cap),std::move(wake),std::make_unique<Vad>(),std::move(stt),events);manager.run(stop);
  assert(event_ptr->result.text=="नमस्ते Jarvis");assert(event_ptr->result.language=="hi");assert(stt_ptr->seen.size()==6); // wake frame plus two command frames
  assert(event_ptr->states.front()==VoiceState::Idle);assert(event_ptr->states.back()==VoiceState::Stopped);
+ assert(wake_ptr->phrase==config.wake_phrase);assert(wake_ptr->threshold==config.wake_threshold);assert(wake_ptr->sample_rate==config.sample_rate);
  auto bad_capture=std::make_unique<FakeCapture>();bad_capture->fail_start=true;
  auto* bad_capture_ptr=bad_capture.get();auto failure_events=std::make_shared<Events>();auto* failure_ptr=failure_events.get();
  VoiceInputManager recovering(config,std::move(bad_capture),std::make_unique<Wake>(),std::make_unique<Vad>(),std::make_unique<Stt>(),failure_events);

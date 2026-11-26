@@ -5,7 +5,7 @@ namespace jarvis::voice {
 struct VoiceConfig {
  bool enabled=false;
  std::string wake_phrase="Hey Jarvis";
- float wake_threshold=0.5F;
+ float wake_threshold=0.25F;
  std::string microphone_id;
  unsigned sample_rate=16000;
  std::string language="auto";

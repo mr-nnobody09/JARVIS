@@ -9,6 +9,9 @@ VoiceInputManager::VoiceInputManager(VoiceConfig c,std::unique_ptr<IAudioCapture
  recognizer_(std::move(stt)),events_(std::move(events)) {
  config_.validate();
  if(!capture_||!wake_||!vad_||!recognizer_||!events_) throw std::invalid_argument("voice dependencies must not be null");
+ wake_->set_wake_phrase(config_.wake_phrase);
+ wake_->set_sample_rate(config_.sample_rate);
+ wake_->set_threshold(config_.wake_threshold);
 }
 VoiceInputManager::~VoiceInputManager(){capture_->stop();}
 void VoiceInputManager::set_state(VoiceState s) {
@@ -27,7 +30,7 @@ void VoiceInputManager::run(const std::atomic<bool>& stop) {
    if(!capture_->read(frame,100)||frame.samples.empty()) continue;
    if(session_.state()==VoiceState::Idle) {
     // Retain the detector frame as pre-roll so post-wake speech isn't thrown away.
-    if(!wake_->detect(frame.samples.data(),frame.samples.size(),config_.wake_threshold)) continue;
+    if(!wake_->detect(frame.samples.data(),frame.samples.size())) continue;
     set_state(VoiceState::WakeDetected);
     session_.clear();
     session_.start();
