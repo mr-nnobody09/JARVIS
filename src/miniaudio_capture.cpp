@@ -57,6 +57,27 @@ struct MiniaudioAudioCapture::Impl {
 MiniaudioAudioCapture::MiniaudioAudioCapture() : impl_(std::make_unique<Impl>()) {}
 MiniaudioAudioCapture::~MiniaudioAudioCapture() { stop(); }
 
+std::vector<std::string> MiniaudioAudioCapture::list_devices() {
+    ma_context context{};
+    auto result = ma_context_init(nullptr, 0, nullptr, &context);
+    if (result != MA_SUCCESS) {
+        throw std::runtime_error(std::string("audio context initialization failed: ") + ma_result_description(result));
+    }
+    ma_device_info* devices = nullptr;
+    ma_uint32 count = 0;
+    result = ma_context_get_devices(&context, nullptr, nullptr, &devices, &count);
+    std::vector<std::string> names;
+    if (result == MA_SUCCESS) {
+        names.reserve(count);
+        for (ma_uint32 i = 0; i < count; ++i) names.emplace_back(devices[i].name);
+    }
+    ma_context_uninit(&context);
+    if (result != MA_SUCCESS) {
+        throw std::runtime_error(std::string("microphone enumeration failed: ") + ma_result_description(result));
+    }
+    return names;
+}
+
 void MiniaudioAudioCapture::start(unsigned sample_rate, const std::string& device_name) {
     stop();
     if (sample_rate != 16000 && sample_rate != 32000 && sample_rate != 48000) {

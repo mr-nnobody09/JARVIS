@@ -41,19 +41,16 @@ compiled into the library, but must be exercised with a real input device.
 
 ### Check a real microphone
 
-Build the optional probe and run it for a five-second level check. It prints
-sample count, peak, and RMS only; audio is not saved. Pass an exact miniaudio
-input device name as the first argument, or leave it out to use the OS default.
+Build the optional probe and run a five-second input-level check. It prints sample count, peak, and RMS only; it does not save audio. First list the input device names, then pass the exact microphone name as the argument. Omitting the name selects the OS default input.
 
-```powershell
+~~~powershell
 cmake -S . -B build -DJARVIS_VOICE_BUILD_MIC_PROBE=ON
-cmake --build build --config Release
-.uildReleasejarvis_mic_probe.exe
-# Or: .uildReleasejarvis_mic_probe.exe "Microphone device name"
-```
+cmake --build build --config Release --target jarvis_mic_probe
+./build/Release/jarvis_mic_probe.exe --list-devices
+./build/Release/jarvis_mic_probe.exe "Microphone device name"
+~~~
 
-If you use a single-configuration generator such as MinGW Makefiles, the probe
-is at `build\jarvis_mic_probe.exe` instead.
+For MinGW Makefiles, the executable is at build/jarvis_mic_probe.exe.
 
 ## Architecture
 

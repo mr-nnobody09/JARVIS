@@ -2,6 +2,8 @@
 
 #include "jarvis/voice/voice_input_manager.hpp"
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace jarvis::voice {
 
@@ -18,6 +20,7 @@ public:
     bool read(AudioFrame& frame, unsigned timeout_ms) override;
     void stop() noexcept override;
     void discard_pending() noexcept override;
+    static std::vector<std::string> list_devices();
 
 private:
     struct Impl;

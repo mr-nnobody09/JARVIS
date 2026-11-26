@@ -8,8 +8,24 @@
 #include <thread>
 
 int main(int argc, char** argv) {
-    const std::string device = argc > 1 ? argv[1] : "";
     jarvis::voice::MiniaudioAudioCapture capture;
+    if (argc > 1 && std::string(argv[1]) == "--list-devices") {
+        try {
+            const auto names = capture.list_devices();
+            if (names.empty()) {
+                std::cout << "No microphone input devices found.\n";
+                return 2;
+            }
+            for (std::size_t i = 0; i < names.size(); ++i) {
+                std::cout << i + 1 << ". " << names[i] << '\n';
+            }
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << "Microphone enumeration failed: " << error.what() << '\n';
+            return 2;
+        }
+    }
+    const std::string device = argc > 1 ? argv[1] : "";
     try {
         capture.start(16000, device);
         std::cout << "Microphone active for 5 seconds. Speak normally to check input levels.\n";
