@@ -14,6 +14,8 @@ public:
  virtual void start(unsigned sample_rate,const std::string& device_id)=0;
  virtual bool read(AudioFrame& frame,unsigned timeout_ms)=0;
  virtual void stop() noexcept=0;
+ // Drop frames captured while inference or response handling was in progress.
+ virtual void discard_pending() noexcept {}
 };
 class IWakeWordDetector {
 public:

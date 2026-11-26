@@ -15,7 +15,7 @@ ship wake-word, VAD, or Whisper model adapters.
 | Config values and validation | Implemented; host config parser is not present |
 | Wake-frame pre-roll and silence-based end of speech | Implemented in coordinator |
 | Event Bus integration | Adapter interface only; no Jarvis Event Bus exists in this repo yet |
-| Microphone capture | Interface only |
+| Microphone capture | Implemented with vendored miniaudio; device testing is hardware-dependent |
 | Wake-word inference | Interface only |
 | VAD inference | Interface only |
 | Whisper transcription and language detection | Interface only |
@@ -35,16 +35,33 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The current environment used to prepare this starter does not have CMake
-installed, so those commands have not been run here. The tests use fake
-capture, wake, VAD, recognizer, and event-sink components; they do not prove
-microphone or model behavior.
+The core tests use fake wake, VAD, recognizer, and event-sink components; they
+do not prove real microphone or model behavior. The microphone adapter is
+compiled into the library, but must be exercised with a real input device.
+
+### Check a real microphone
+
+Build the optional probe and run it for a five-second level check. It prints
+sample count, peak, and RMS only; audio is not saved. Pass an exact miniaudio
+input device name as the first argument, or leave it out to use the OS default.
+
+```powershell
+cmake -S . -B build -DJARVIS_VOICE_BUILD_MIC_PROBE=ON
+cmake --build build --config Release
+.uildReleasejarvis_mic_probe.exe
+# Or: .uildReleasejarvis_mic_probe.exe "Microphone device name"
+```
+
+If you use a single-configuration generator such as MinGW Makefiles, the probe
+is at `build\jarvis_mic_probe.exe` instead.
 
 ## Architecture
 
 The host creates a `VoiceInputManager` on a dedicated worker thread and
-provides implementations of `IAudioCapture`, `IWakeWordDetector`,
+provides implementations of `IWakeWordDetector`,
 `IVoiceActivityDetector`, `ISpeechRecognizer`, and `IVoiceEventSink`.
+Use `MiniaudioAudioCapture` for the microphone adapter, or provide a different
+`IAudioCapture` implementation.
 The event sink is where an existing Jarvis Event Bus adapter should publish
 state, errors, and recognized text. The interfaces keep this subsystem
 independent of any not-yet-present Jarvis Core, GUI, logger, or configuration
@@ -69,6 +86,8 @@ to state events.
 ### Module responsibilities
 
 - `AudioBuffer`: bounded SPSC float sample ring; reports dropped samples.
+- `MiniaudioAudioCapture`: local microphone input as 16 kHz mono float frames;
+  device selection matches the exact name returned by miniaudio.
 - `IAudioCapture`: device start/read/stop contract.
 - `IWakeWordDetector`: local wake phrase scoring and reset.
 - `IVoiceActivityDetector`: per-frame speech decision.
@@ -96,7 +115,8 @@ to state events.
   runtime. [Silero VAD](https://github.com/snakers4/silero-vad)
 - **Audio capture:** miniaudio is a small cross-platform capture option with
   public-domain or MIT-0 terms; its single-header form can be isolated in one
-  adapter source file. [miniaudio license](https://github.com/mackron/miniaudio/blob/master/LICENSE)
+  adapter source file. The vendored header is pinned to 0.11.26; its license
+  is included beside it. [miniaudio license](https://github.com/mackron/miniaudio/blob/master/LICENSE)
 
 Do not download models at runtime by default. Model acquisition should be an
 explicit setup step with a documented source, checksum, and license. Model
@@ -129,6 +149,8 @@ not invent a config-file parser.
 
 - **No audio device:** have the capture adapter report a useful error through
   `on_error`; verify the OS microphone permission and selected device.
+- **Selected microphone is not found:** `microphone_id` must exactly match the
+  device name exposed by miniaudio. Leave it empty to use the OS default input.
 - **Wake phrase is missed:** tune the threshold with recorded local test clips,
   verify the detector's expected sample rate/frame size, and test far-field
   audio. Avoid lowering the threshold without measuring false triggers.

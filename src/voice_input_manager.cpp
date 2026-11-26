@@ -51,6 +51,7 @@ void VoiceInputManager::run(const std::atomic<bool>& stop) {
     events_->on_transcription(result);
     set_state(VoiceState::Responding);
    }
+   capture_->discard_pending();
    session_.clear(); wake_->reset(); set_state(VoiceState::Idle);
   }
   capture_->stop(); session_.clear(); wake_->reset(); set_state(VoiceState::Stopped);
