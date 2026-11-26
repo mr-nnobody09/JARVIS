@@ -1,0 +1,148 @@
+# Jarvis voice input
+
+An offline-first C++17 voice-input core for embedding in Jarvis. The repository
+started empty, so this first increment defines the module boundaries, bounded
+audio storage, configuration validation, state machine, pipeline coordinator,
+and fake-backed tests. It does **not** yet capture a physical microphone or
+ship wake-word, VAD, or Whisper model adapters.
+
+## Current status
+
+| Capability | Status |
+| --- | --- |
+| Pipeline interfaces and voice-session state machine | Implemented |
+| Bounded single-producer/single-consumer audio ring | Implemented |
+| Config values and validation | Implemented; host config parser is not present |
+| Wake-frame pre-roll and silence-based end of speech | Implemented in coordinator |
+| Event Bus integration | Adapter interface only; no Jarvis Event Bus exists in this repo yet |
+| Microphone capture | Interface only |
+| Wake-word inference | Interface only |
+| VAD inference | Interface only |
+| Whisper transcription and language detection | Interface only |
+| Hardware/model integration tests | Not available yet |
+
+No audio or model data is uploaded. Keep implementations local and obtain
+model files separately. Transcribed commands should still pass Jarvis's normal
+authorization and confirmation checks before consequential actions.
+
+## Build and run tests
+
+Requires CMake 3.20+ and a C++17 compiler.
+
+```powershell
+cmake -S . -B build -DJARVIS_VOICE_BUILD_TESTS=ON
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+The current environment used to prepare this starter does not have CMake
+installed, so those commands have not been run here. The tests use fake
+capture, wake, VAD, recognizer, and event-sink components; they do not prove
+microphone or model behavior.
+
+## Architecture
+
+The host creates a `VoiceInputManager` on a dedicated worker thread and
+provides implementations of `IAudioCapture`, `IWakeWordDetector`,
+`IVoiceActivityDetector`, `ISpeechRecognizer`, and `IVoiceEventSink`.
+The event sink is where an existing Jarvis Event Bus adapter should publish
+state, errors, and recognized text. The interfaces keep this subsystem
+independent of any not-yet-present Jarvis Core, GUI, logger, or configuration
+framework.
+
+The state path is:
+
+```text
+STOPPED -> IDLE -> WAKE_DETECTED -> LISTENING -> PROCESSING
+                                      |              |
+                                      +-> IDLE       +-> COMMAND_READY -> RESPONDING -> IDLE
+Any active state -> ERROR; ERROR -> IDLE or STOPPED
+```
+
+The wake detector's triggering frame is retained as the start of the utterance
+so speech immediately after “Hey Jarvis” is not discarded. The recognizer is
+called synchronously by `run()`; therefore `run()` must never execute on the
+UI thread. `IAudioCapture::read` should use a bounded timeout so shutdown can
+complete promptly. The host should display the listening indicator in response
+to state events.
+
+### Module responsibilities
+
+- `AudioBuffer`: bounded SPSC float sample ring; reports dropped samples.
+- `IAudioCapture`: device start/read/stop contract.
+- `IWakeWordDetector`: local wake phrase scoring and reset.
+- `IVoiceActivityDetector`: per-frame speech decision.
+- `ISpeechRecognizer`: transcription and detected-language result.
+- `VoiceSession`: state transitions, utterance samples, and silence timing.
+- `VoiceInputManager`: pipeline lifecycle, pre-roll, timeout, error cleanup,
+  and event callbacks.
+
+## Backend choices for the next integration phase
+
+- **Speech recognition:** whisper.cpp is a practical native C/C++ backend and
+  supports multilingual Whisper models. Its software is MIT licensed. Start
+  with CPU inference; GPU support should remain optional and must be measured
+  against the target Windows toolchain. [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
+- **Wake word:** sherpa-onnx has a native C++ open-vocabulary keyword spotting
+  path, which avoids a Python process and lets “Hey Jarvis” be configured as a
+  phrase. Its KWS model and decoding behavior must be tested with the chosen
+  English/Hinglish pronunciation and microphone. [KWS guide](https://k2-fsa.github.io/sherpa/onnx/kws/index.html)
+- **Alternative wake model:** openWakeWord offers a “Hey Jarvis” model but its
+  runtime is Python-oriented. The model page currently lists personal/non-
+  commercial terms, so check the exact model license before redistribution or
+  commercial use. It is not bundled here. [Model details](https://openwakeword.com/library/4365)
+- **VAD:** Silero provides ONNX examples in C++ and is MIT licensed. The model
+  and ONNX Runtime can be added behind the VAD interface without a Python
+  runtime. [Silero VAD](https://github.com/snakers4/silero-vad)
+- **Audio capture:** miniaudio is a small cross-platform capture option with
+  public-domain or MIT-0 terms; its single-header form can be isolated in one
+  adapter source file. [miniaudio license](https://github.com/mackron/miniaudio/blob/master/LICENSE)
+
+Do not download models at runtime by default. Model acquisition should be an
+explicit setup step with a documented source, checksum, and license. Model
+weights have separate terms from inference libraries.
+
+## Configuration reference
+
+`VoiceConfig` supplies defaults and validates ranges. The host application
+must map its own settings into this struct; this starter intentionally does
+not invent a config-file parser.
+
+| Field | Default | Purpose |
+| --- | --- | --- |
+| `enabled` | `false` | Voice subsystem opt-in |
+| `wake_phrase` | `Hey Jarvis` | Wake keyword passed to detector adapter |
+| `wake_threshold` | `0.5` | Wake decision threshold |
+| `microphone_id` | empty | Adapter-selected default device |
+| `sample_rate` | `16000` | Accepted rates: 16000, 32000, 48000 Hz |
+| `language` | `auto` | Requested language or automatic detection |
+| `vad_threshold` | `0.5` | Speech decision threshold |
+| `silence_timeout_ms` | `900` | End-of-utterance silence (200–5000 ms) |
+| `max_command_duration_ms` | `15000` | Utterance upper bound |
+| `whisper_model` | `models/ggml-base.bin` | Model path for recognizer adapter |
+| `inference_threads` | `4` | CPU thread hint for recognizer |
+| `use_gpu` | `false` | Optional backend GPU hint |
+| `offline_only` | `true` | Host policy: do not use network inference |
+| `max_buffer_seconds` | `20` | Upper bound combined with command duration |
+
+## Troubleshooting
+
+- **No audio device:** have the capture adapter report a useful error through
+  `on_error`; verify the OS microphone permission and selected device.
+- **Wake phrase is missed:** tune the threshold with recorded local test clips,
+  verify the detector's expected sample rate/frame size, and test far-field
+  audio. Avoid lowering the threshold without measuring false triggers.
+- **First command syllable is missing:** keep the wake detector frame in the
+  utterance pre-roll and test phrase-to-command transitions at several delays.
+- **Silence never ends a turn:** check VAD frame duration and threshold, then
+  adjust the silence timeout. The coordinator's VAD adapter must report speech
+  frames consistently.
+- **Transcription model is unavailable:** model paths are local and are not
+  downloaded by this project. Verify the model file and backend compatibility.
+
+## Development notes
+
+The connected GitHub repository was empty during this initial setup. These
+files are a local starter in the current workspace; this environment's GitHub
+connection has read-only repository permission, so no remote commit or push was
+made.
